@@ -1,0 +1,125 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>观澜量化 · 全市场扫描</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6fa;color:#16273f;font:16px/1.65 "Microsoft Yahei",sans-serif}nav{background:#11243e;color:#fff;padding:18px 4%;display:flex;align-items:center;gap:24px}nav b{font-size:20px}nav i{color:#67ceff}nav a{color:#cbe0ff;font-size:14px;text-decoration:none}main{max-width:1600px;margin:auto;padding:26px 4%}.row,.tools{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.row{justify-content:space-between}h1,h3,p{margin:0}h1{font-size:26px}h3{font-size:17px}p,small{color:#62738b;font-size:14px}button,input,select{border:1px solid #d9e0ea;color:inherit;background:white;border-radius:8px;padding:9px 12px;font-size:14px;max-width:100%}button{cursor:pointer}.primary{background:#2364e8;color:white;border:none;padding:11px 18px}button:disabled{opacity:.55}.metrics{display:grid;grid-template-columns:repeat(5,1fr);gap:14px}section{background:white;border:1px solid #e1e7ef;padding:19px;border-radius:14px;margin-top:18px}.metric strong{font-size:30px;display:block}.metric:last-child{background:#155be1;color:white}.metric:last-child p{color:#deebff}.notice{border-left:4px solid #2672ed}#note{margin-top:10px;color:#a65311}.scroll{max-height:65vh;overflow:auto;margin:14px -19px 0}table{width:100%;border-collapse:collapse;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;font-size:14px}th,td{padding:12px;border-bottom:1px solid #eaf0f5}th{background:#f6f9fc;position:sticky;top:0;color:#556882;font-weight:500}th:first-child,td:first-child{text-align:left;padding-left:19px}tr:hover{background:#f3f8ff}.good{color:#1261cd;background:#ecf4ff;padding:4px 9px;border-radius:6px}.up{color:#dc394d}.down{color:#008961}.link{color:#155be1;background:none;border:none;padding:0}dialog{max-width:94vw;width:580px;border:none;border-radius:14px;padding:23px}dialog::backdrop{background:#14294c80}dialog p{margin-top:12px}#pager{margin-top:16px}#search{width:167px}@media(max-width:850px){.metrics{grid-template-columns:repeat(2,1fr);gap:8px}.metric{margin-top:8px;padding:12px}.metric:last-child{grid-column:span 2}nav{gap:12px}nav b{font-size:17px}}
+#filterbar{margin:14px 0 8px;gap:9px}#filterbar label{display:grid;gap:4px;font-size:12px;color:#506889}#filterbar select,#filterbar input{font-size:14px;color:#16273f;height:40px}#filterbar{align-items:end}#filterbar select{min-width:125px}#filterbar button{height:40px}#sectorMeta{font-size:13px}#scope{margin-top:12px;padding:9px 13px;border-radius:8px;background:#eff5ff;color:#194b95;font-size:14px}#scope button{margin-left:10px}#grid td:nth-child(3),#grid td:nth-child(4){white-space:nowrap}#quick{display:flex;flex-wrap:wrap;gap:7px;margin-top:9px}#quick button{font-size:13px;color:#245498;padding:4px 9px;background:#f7faff;border-color:#dce8fa}#quick button:hover{background:#e2edff}@media(max-width:660px){#filterbar label,#filterbar button{flex:1 1 42%;min-width:0}#filterbar label select,#filterbar label input{width:100%;min-width:0}#filterbar label:last-of-type{flex-basis:100%}}
+</style>
+<nav><b><i>◢</i> 观澜量化</b> 全市场扫描 <a href="/live.html" id="link">个股与行业工作台</a></nav>
+<main><div class="row"><div><h1>沪深 A 股筛选</h1><p id="asof">正在读取最近一次结果</p></div><button class="primary" id="start">刷新并扫描全市场</button></div><div id="note" role="status"></div>
+<div id="view" hidden><div class="metrics" id="metrics"></div>
+<section class="notice"><h3 id="headline"></h3><p id="criteria"></p><p id="quality"></p></section>
+<section><div class="row"><h3>筛选明细 <small>点股票看日 K</small></h3><button id="download">导出筛选结果</button></div><div class="tools" id="filterbar"><label>筛选结果<select id="phase" aria-label="结果"><option>入选</option><option>全部</option><option>未入选</option><option>初筛剔除</option><option>报价不可用</option><option>待核验</option></select></label><label>一级行业<select id="sector" aria-label="一级行业"></select></label><label>二级行业<select id="subsector" aria-label="二级行业"></select></label><label>股票或行业<input id="search" placeholder="代码、名称或行业"></label><button id="clearFilters">重置筛选</button></div><p id="sectorMeta"></p><div id="quick"></div><div id="scope"></div><div class="scroll" id="grid"></div><div id="pager" class="row"></div></section><section><h3>如何解读</h3><p>技术分由趋势、动能、成交量、风险各 25 分 构成，未使用财务或大盘调整。盘中累计量与此前五个完整交易日均量比较，未按时间折算。点击入选或未入选股票的名称或代码查看日 K、均线与成交量。免费报价可能延迟，各股票报价时间可能不同。仅作研究，不执行交易。</p></section></div></main><dialog id="detail"></dialog>
+<script src="candles.js?v=8"></script>
+<script>
+const embedded=/*REPORT*/null
+let report,visible=[],offset=0,task=false
+const $=s=>document.getElementById(s),esc=x=>String(x??'—').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'),num=(x,i=2)=>x==null?'—':Number(x).toFixed(i),cols='名称 代码 行业 二级行业 最新价 涨跌幅% 成交额万元 技术分 评级 五日量比 结果 原因 报价时间'.split(' ')
+function show(r){
+ report=r
+ let {total,valid,quoted,first,last,counts,config:c,scored,prev,date}=r.summary,n=counts['入选']||0,p=counts['待核验']||0,m=counts['未入选']||0
+ $('view').hidden=false
+ $('asof').textContent=(embedded?'离线报告':'最近一次扫描')+' · 北京时间 '+first+' 至 '+last.slice(11)
+ $('metrics').innerHTML=[['名单数量',total],['有效报价',valid],['通过初筛',n+p+m],['已评分',scored],['最终入选',n]].map(([t,v])=>'<section class="metric"><p>'+t+'</p><strong>'+v+'</strong></section>').join('')
+ let groups=new Map()
+ r.rows.filter(x=>x.结果==='入选').forEach(x=>groups.set(x.行业,(groups.get(x.行业)||0)+1))
+ $('headline').textContent=n?'入选分布　'+[...groups].sort((a,b)=>b[1]-a[1]).slice(0,6).map(([k,v])=>k+' '+v+' 只').join(' · '):'当前没有全部通过的股票'
+ $('criteria').textContent=(c.exclude_st?'排除 ST，':'')+'价格 '+c.min_price+' 至 '+c.max_price+' 元，成交额 ≥ '+c.min_amount/10000+' 万元，涨跌幅 ≥ '+c.min_change+'%，技术分 ≥ '+c.min_score+'，5 日均线高于 20 日均线，五日量比 ≥ '+c.min_volume_ratio+'。'
+ $('quality').textContent='腾讯报价 '+quoted+' 条，报价不可用或缺失 '+(total-valid)+' 只，初筛通过后仍待核验 '+p+' 只。'+(c.source==='sina'?'新浪':'东方财富')+'前复权历史截至 '+(prev||'暂无')+'。'
+ const savedFirst=$('sector').value,second=$('subsector').value
+ const meta=r.summary.classification
+ for(const row of r.rows)row.二级行业 ||= '未分类'
+ $('sectorMeta').textContent=meta?('二级行业 '+meta.count+' 类 · 已匹配 '+meta.matched+'/'+r.rows.length+(meta.updated?' · 源表最近更新 '+meta.updated:'')+(meta.manual?' · 手工 '+meta.manual+' 只':'')+(meta.status?' · '+meta.status:'')+' · 括号为入选数 / 总数'):'这份旧报告不含二级行业，请重新扫描或离线复算。'
+ optionsFor('sector','一级行业','行业',r.rows,savedFirst)
+ fillSecond(second)
+ render()
+}
+function optionsFor(id,label,field,rows,selected){
+ const groups=new Map(),el=$(id)
+ for(let x of rows){let k=x[field],g=groups.get(k)||[0,0];g[0]+=Number(x.结果==='入选');g[1]++;groups.set(k,g)}
+ el.replaceChildren(new Option('全部'+label,''))
+ for(let [k,count] of [...groups].sort(([a],[b])=>String(a).localeCompare(String(b),'zh-CN'))){
+  el.add(new Option(k+'（'+count.join(' / ')+'）',k))
+ }
+ if(groups.has(selected))el.value=selected
+}
+function fillSecond(value=''){
+ const first=$('sector').value
+ optionsFor('subsector','二级行业','二级行业',report.rows.filter(x=>!first||x.行业===first),value)
+}
+function chooseSecond(value){
+ const parents=new Set(report.rows.filter(x=>x.二级行业===value).map(x=>x.行业))
+ if(value&&parents.size===1){$('sector').value=[...parents][0];fillSecond(value)}
+ else $('subsector').value=value
+ render()
+}
+function render(page=0){
+ offset=page;let s=$('phase').value,g=$('sector').value,u=$('subsector').value,q=$('search').value.trim().toUpperCase()
+ const area=report.rows.filter(r=>(!g||r.行业===g)&&(!u||r.二级行业===u))
+ const match=area.filter(r=>[r.名称,r.代码,r.行业,r.二级行业].some(x=>String(x).toUpperCase().includes(q)))
+ visible=match.filter(r=>s==='全部'||r.结果===s)
+ const selected=area.filter(x=>x.结果==='入选')
+ $('scope').textContent=([g,u].filter(Boolean).join(' › ')||'全部行业')+'　共 '+area.length+' 只 · 入选 '+selected.length+' 只 · 当前显示 '+visible.length+' 只'
+ if(!visible.length&&match.length&&s!=='全部'){
+  const all=document.createElement('button');all.className='link';all.textContent='查看该范围全部股票';all.onclick=()=>{$('phase').value='全部';render()};$('scope').append(all)
+ }
+ $('download').disabled=!visible.length
+ $('quick').replaceChildren()
+ if(!u&&!q){
+  const groups=new Map()
+  for(let x of selected)if(x.二级行业!=='未分类')groups.set(x.二级行业,(groups.get(x.二级行业)||0)+1)
+  if(groups.size){const title=document.createElement('small');title.textContent='入选较多的二级行业';$('quick').append(title)}
+  for(let [name,n] of [...groups].sort((a,b)=>b[1]-a[1]).slice(0,6)){
+   const b=document.createElement('button');b.textContent=name+' '+n+' 只';b.onclick=()=>{$('phase').value='入选';chooseSecond(name)};$('quick').append(b)
+  }
+ }
+ $('grid').innerHTML='<table><thead><tr>'+cols.map(k=>'<th>'+(k==='行业'?'一级行业':k)+'</th>').join('')+'</tr></thead><tbody>'+visible.slice(offset,offset+60).map((r,i)=>'<tr>'+cols.map(k=>'<td>'+((k==='名称'||k==='代码')?'<button class="link" onclick="openInfo('+(offset+i)+')">'+esc(r[k])+'</button>':k==='涨跌幅%'&&r[k]!=null?'<span class="'+(r[k]>0?'up':r[k]<0?'down':'')+'">'+num(r[k])+'%</span>':k==='五日量比'?num(r[k],3):k==='结果'&&r[k]==='入选'?'<b class="good">入选</b>':esc(r[k]))+'</td>').join('')+'</tr>').join('')+'</tbody></table>'
+ $('grid').scrollTop=0;$('pager').innerHTML='<small>符合 '+visible.length+' 只 · 第 '+(offset/60+1)+' 页</small><div class="tools">'+(offset?'<button onclick="render(offset-60)">上一页</button>':'')+(offset+60<visible.length?'<button onclick="render(offset+60)">下一页</button>':'')+'</div>'
+}
+async function requestChart(row,root,doc){
+ root.textContent='正在读取历史日线和成交量…'
+ const stamp=row.报价时间.replace(' ','T')
+ try{
+  const response=await fetch('/chart/'+row.代码+'/'+stamp,{method:'POST',headers:{'X-Scan':'1'}})
+  if(response.status===409)throw Error('工作台正在处理其他任务，请稍后重试。')
+  if(!response.ok)throw Error('无法读取日线，请稍后重试。')
+  const payload=await response.json()
+  if(!payload.bars)throw Error(payload.error||'暂时缺少日线。')
+  doc.candles??={}
+  doc.candles[row.代码]=payload.bars
+  if(root.isConnected&&$('detail').open)showCandles(root,payload.bars,row.报价时间,row.成交额万元,row['涨跌幅%'])
+ }catch(e){
+  root.textContent=(e instanceof TypeError?'本地服务未连接。':e.message)+' '
+  const b=document.createElement('button');b.textContent='重试';b.onclick=()=>requestChart(row,root,doc);root.append(b)
+ }
+}
+function openInfo(i){
+ const r=visible[i],dlg=$('detail'),h=report.candles?.[r.代码],change=r['涨跌幅%']
+ const pager='<div class="tools">'+(i?'<button onclick="openInfo('+(i-1)+')">上一只</button>':'')+(i+1<visible.length?'<button onclick="openInfo('+(i+1)+')">下一只</button>':'')+'<button onclick="this.closest(\'dialog\').close()">关闭</button></div>'
+ dlg.innerHTML='<div class="row"><h3>'+esc(r.名称)+'　'+esc(r.代码)+'　<small>'+esc(r.行业)+' › '+esc(r.二级行业)+'</small></h3>'+pager+'</div><div class="kc-info"><strong class="'+(change>0?'up':change<0?'down':'')+'">'+num(r.最新价)+'　'+(change>0?'+':'')+num(change)+'%</strong><span class="good">'+esc(r.结果)+'</span><small>'+esc(r.报价时间)+'</small></div><div id="candleArea"></div><div class="kc-score"><b>'+esc(r.原因)+'</b>'+(r.技术分==null?'未计算技术分':['技术分','趋势分','动能分','成交量分','风险分'].map(k=>'<span>'+k+'　'+esc(r[k])+'</span>').join(''))+'</div>'+(r.技术分==null?'':'<p>五日量比 '+num(r.五日量比,3)+'　20 日量比 '+num(r.二十日量比,3)+'　相对强弱指数 '+num(r.RSI14)+'　平均真实波幅 '+num(r.ATR14,3)+'　MACD '+num(r.MACD,4)+'</p>')
+ if(!dlg.open)dlg.showModal()
+ if(h)showCandles($('candleArea'),h,r.报价时间,r.成交额万元,change)
+ else if(r.结果==='报价不可用'||!r.报价时间)$('candleArea').textContent='缺少有效报价，暂时无法绘制当日日线。'
+ else if(!embedded)requestChart(r,$('candleArea'),report)
+ else $('candleArea').textContent='这份报告未包含该股日线。请在本地工作台点击该股补充日线，再重新生成报告。'
+ dlg.scrollTop=0
+}
+$('sector').onchange=()=>{fillSecond();render()}
+$('subsector').onchange=()=>chooseSecond($('subsector').value)
+$('clearFilters').onclick=()=>{$('sector').value=$('search').value='';$('phase').value='入选';fillSecond();render()}
+for(let id of ['phase','search'])$(id).oninput=()=>render()
+$('download').onclick=()=>{
+ if(!visible.length)return
+ let keys=[...new Set(report.rows.flatMap(r=>Object.keys(r)))],raw=[keys.map(k=>k==='行业'?'一级行业':k),...visible.map(r=>keys.map(k=>r[k]))].map(a=>a.map(v=>'"'+String(v??'').replace(/^[=+@-]/,c=>typeof v==='string'?"'"+c:c).replaceAll('"','""')+'"').join(',')).join('\r\n')
+ let link=document.createElement('a');link.href=URL.createObjectURL(new Blob(['\ufeff'+raw],{type:'text/csv'}));link.download=[report.summary.date,$('sector').value,$('subsector').value,$('phase').value].filter(Boolean).join('_')+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),2000)
+}
+async function status(){
+ try{
+ let state=await (await fetch('/status')).json()
+ $('note').textContent=state.message
+ $('start').disabled=state.busy
+ if(state.busy){task=true;setTimeout(status,2500)}
+ if(!report||(!state.busy&&task)){let r=await fetch('/latest');if(r.ok)show(await r.json());else $('asof').textContent='尚未扫描，点击右侧按钮开始';if(!state.busy)task=false}
+ }catch{$('note').textContent='无法连接本地服务，请重新启动。'}
+}
+$('start').onclick=async()=>{task=true;$('start').disabled=true;try{await fetch('/scan',{method:'POST',headers:{'X-Scan':'1'}})}finally{status()}}
+if(embedded){$('start').hidden=$('link').hidden=true;show(embedded)}else status()
+</script></html>

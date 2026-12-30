@@ -1,0 +1,67 @@
+<style>
+#auto{padding:16px 19px}#auto summary{cursor:pointer;color:#235bab;font-weight:600;font-size:14px;padding:8px 0}#auto details{border-top:1px solid #e7edf6;margin-top:10px}#auto .tools button{padding:6px 11px}#auto h3 span{display:inline-block;color:#087556;background:#e5f7ee;border-radius:7px;font-size:13px;padding:3px 9px;margin-left:9px}#auto h3 span.off{background:#fff1dc;color:#9d5609}#auto a{color:#165aca;font-size:14px;margin-right:19px}#plan,#performance{display:grid;grid-template-columns:repeat(8,1fr);gap:8px;margin:10px 0}#performance{grid-template-columns:repeat(4,1fr)}#auto article{border-radius:9px;background:#f4f7fc;padding:9px 10px;font-size:14px}#auto article b,#auto article small{display:block}#auto article small{font-size:12px}#auto .fail{color:#b53a23}#auto .done{color:#00765a}#events{max-height:240px;overflow:auto}#events p{padding:5px 0;overflow-wrap:anywhere}#auto .tools{gap:7px}#auto .row p{margin-top:4px}#autonote{color:#ac441d}#auto a{text-decoration:none}#auto a:hover{text-decoration:underline}@media(max-width:1060px){#plan{grid-template-columns:repeat(4,1fr)}}@media(max-width:600px){#plan,#performance{grid-template-columns:repeat(2,1fr)}}
+</style>
+<section id="auto">
+<div class="row"><div><h3>自动任务<span id="switchState">连接中</span></h3><p id="next"></p></div>
+<div class="tools"><button id="pauseAuto">暂停自动任务</button><button id="openPlan">今日计划</button><button id="openReview">收盘复盘</button></div></div>
+<p id="autonote" role="status"></p>
+<details id="planBox"><summary>运行计划与数据更新</summary><p id="cal"></p><div id="plan"></div>
+<div class="tools"><button data-cmd="calendar">更新交易日历</button><button data-cmd="pool">更新股票池</button><button data-cmd="industry">更新行业排名</button><button data-cmd="review">生成今日复盘</button></div>
+<p id="sectorStatus"></p><p>暂停后不再安排新任务，正在执行的任务会继续完成。关闭浏览器不影响后台服务。</p></details>
+<details id="reviewBox"><summary id="revTitle">收盘复盘</summary><div id="review"></div></details>
+<details><summary>最近任务记录</summary><div id="events"></div></details>
+</section>
+<script>
+function initAuto(){
+ let ver=0,timer,seq=0
+ const badge=v=>'<small class="'+(v==='失败'?'fail':v==='完成'?'done':'')+'">'+esc(v)+'</small>'
+ const toggle=id=>{$(id).open=!$(id).open}
+ $('openPlan').onclick=()=>toggle('planBox')
+ $('openReview').onclick=()=>toggle('reviewBox')
+ async function request(cmd){
+   try{let r=await fetch('/'+cmd,{method:'POST',headers:{'X-Scan':'1'}})
+   $('autonote').textContent=r.ok?'':'任务忙或使用指定名单，请查看任务记录。'}catch{$('autonote').textContent='未连接本地服务'}
+   poll()
+ }
+ $('start').onclick=()=>request('scan')
+ document.querySelectorAll('[data-cmd]').forEach(b=>b.onclick=()=>request(b.dataset.cmd))
+ function paint(s){
+  $('note').textContent=s.message
+  $('start').disabled=s.busy
+  document.querySelectorAll('[data-cmd]').forEach(b=>b.disabled=s.busy||b.dataset.cmd==='pool'&&s.pool==='指定名单')
+  $('switchState').textContent=s.enabled?'已启用':'已暂停'
+  $('switchState').className=s.enabled?'':'off'
+  $('pauseAuto').textContent=s.enabled?'暂停自动任务':'恢复自动任务'
+  $('pauseAuto').onclick=()=>request(s.enabled?'pause':'resume')
+  const next=s.plan.find(a=>['待执行','等待'].includes(a.status))
+  $('next').textContent=s.day+' · '+s.calendar+' · '+(s.busy?'执行中 '+s.name:!s.enabled?'仅手动运行':next?'下一项 '+next.time+' '+next.name:'今日无待执行任务')
+  $('cal').textContent='北京时间 · 交易日历覆盖至 '+(s.through||'暂缺')+' · 股票池来源为'+s.pool
+  $('plan').innerHTML=s.plan.map(a=>'<article><b>'+esc(a.time)+'</b>'+esc(a.name)+badge(a.status)+'</article>').join('')
+  $('sectorStatus').textContent=s.industry?s.industry.date+' 行业排名前列 · '+s.industry.top.join('、'):'暂无行业排名，首次更新需要下载历史日线。'
+  $('events').innerHTML=s.recent.map(a=>'<p>'+esc(a.time)+'　'+esc(a.name)+'　<strong class="'+(a.status==='失败'?'fail':'')+'">'+esc(a.status)+'</strong>　'+esc(a.message)+'</p>').join('')||'<p>还没有任务记录</p>'
+  const r=s.review
+  if(!r){$('review').textContent='等待首份有效收盘扫描和复盘。';return}
+  $('revTitle').textContent='收盘复盘 · '+r.date+' · 入选 '+r.total+' 只'
+  $('review').innerHTML='<p>'+esc(r.prior?'对比 '+r.prior+'　'+Object.entries(r.changes).map(([k,v])=>k+' '+v.length+' 只').join('　'):'缺少上一交易日完整收盘报告，名单变化待积累。')+'</p><div id="performance">'+r.stats.map(a=>'<article>'+a.n+' 日平均涨跌幅<b>'+(a.mean==null?'待积累':num(a.mean)+'%')+'</b><small>'+esc(a.base||'')+' · '+(a.total==null?'缺少报告':a.count+'/'+a.total+' 只有效')+'</small></article>').join('')+'</div><p>各期按对应入选日收盘名单等权统计，比较未复权收盘价，剔除缺报价样本。分红送转会影响结果。</p><a href="/changes.csv" download="名单变化.csv">下载名单变化</a><a href="/returns.csv" download="历史表现.csv">下载历史表现</a>'
+ }
+ async function poll(){
+   clearTimeout(timer)
+   const id=++seq
+   let busy=false
+   try{
+    const s=await (await fetch('/status')).json()
+    if(id!==seq)return
+    paint(s);busy=s.busy
+    if(s.version&&s.version!==ver){
+     let data=await (await fetch('/latest')).json()
+     if(id!==seq)return
+     const sector=$('sector').value
+     show(data);ver=s.version
+     if([...$('sector').options].some(x=>x.value===sector)){$('sector').value=sector;render()}
+    }else if(!s.version)$('asof').textContent='尚未扫描，可手动扫描或等待自动任务。'
+   }catch{$('note').textContent='本地服务连接异常，正在重试。'}
+   finally{if(id===seq)timer=setTimeout(poll,busy?2500:12000)}
+ }
+ poll()
+}
+</script>
